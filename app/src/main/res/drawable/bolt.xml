@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same flat bolt as AodView.drawBolt -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="12dp" android:height="14dp"
+    android:viewportWidth="10" android:viewportHeight="12">
+    <path android:fillColor="#4CC38A"
+        android:pathData="M6.2,1 L2,6.8 L4.8,6.8 L3.8,11 L8,5.2 L5.2,5.2 Z" />
+</vector>

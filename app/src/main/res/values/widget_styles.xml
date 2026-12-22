@@ -1,0 +1,11 @@
+<resources>
+    <style name="WidgetButton">
+        <item name="android:layout_width">64dp</item>
+        <item name="android:layout_height">34dp</item>
+        <item name="android:background">@drawable/pill_button</item>
+        <item name="android:fontFamily">sans-serif-light</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">#B0B0B0</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+</resources>

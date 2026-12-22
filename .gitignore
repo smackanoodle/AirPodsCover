@@ -1,0 +1,8 @@
+/core/target/
+/app/build/
+/build/
+/.gradle/
+/local.properties
+/app/src/main/jniLibs/
+*.apk
+.idea/
