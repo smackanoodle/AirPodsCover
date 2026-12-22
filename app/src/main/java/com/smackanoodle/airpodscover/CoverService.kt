@@ -87,6 +87,25 @@ class CoverService : Service() {
         return START_STICKY
     }
 
+    /**
+     * The case just started drawing power: bring up the charging screen. Android allows
+     * this from the background only with "Display over other apps" (the popup's permission).
+     */
+    private fun openChargingScreen() {
+        if (!Core.buds().config.optBoolean("open_on_share", true)) return
+        if (!android.provider.Settings.canDrawOverlays(this)) return
+        val dm = getSystemService(android.hardware.display.DisplayManager::class.java)
+        val on = dm.displays.firstOrNull { it.state == android.view.Display.STATE_ON }
+        val opts = android.app.ActivityOptions.makeBasic()
+        if (on != null) opts.launchDisplayId = on.displayId
+        runCatching {
+            startActivity(Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_AUTO, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+                opts.toBundle())
+        }.onFailure { android.util.Log.w("CoverService", "couldn't open the charging screen", it) }
+    }
+
     private fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
     private fun startAap() {
@@ -99,8 +118,13 @@ class CoverService : Service() {
         refresh()
     }
 
+    private var wasSharing: Boolean? = null
+
     fun refresh() {
         val snap = Core.snapshot()
+        val nowSharing = snap.powerShare == PowerShare.SHARING
+        if (wasSharing == false && nowSharing) openChargingScreen()
+        wasSharing = nowSharing
         val canScan = granted(Manifest.permission.BLUETOOTH_SCAN)
         val sharing = snap.powerShare == PowerShare.SHARING
         // While sharing: balanced scans for the case's level. While the screen is on:
@@ -204,6 +228,7 @@ class CoverService : Service() {
         fun start(context: Context, always: Boolean = false) {
             if (!always && !CoverWidget.hasWidgets(context)) return
             runCatching { context.startForegroundService(Intent(context, CoverService::class.java)) }
+                .onFailure { android.util.Log.w("CoverService", "couldn't start", it) }
         }
     }
 }

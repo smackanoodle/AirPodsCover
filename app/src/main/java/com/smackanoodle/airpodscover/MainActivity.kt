@@ -32,6 +32,7 @@ class MainActivity : Activity() {
         dim(true)
 
         Actions.init(this)
+        auto = intent.getBooleanExtra(EXTRA_AUTO, false)
         CoverService.start(this, always = true)
         view = AodView(this, ::adjust, ::toggle) { shown -> dim(!shown) }
         setContentView(view)
@@ -85,7 +86,22 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun refresh() = view.update(Core.snapshot())
+    /** Opened by PowerShare starting: close again once PowerShare is switched off. */
+    private var auto = false
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        auto = auto || intent.getBooleanExtra(EXTRA_AUTO, false)
+    }
+
+    private fun refresh() {
+        val snap = Core.snapshot()
+        if (auto && snap.powerShare == PowerShare.OFF) {
+            finish()
+            return
+        }
+        view.update(snap)
+    }
 
     private fun refreshAll() {
         refresh()
@@ -103,6 +119,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        const val EXTRA_AUTO = "auto"
         // Scan only, with neverForLocation: no location permission. Android may filter
         // some beacon-like adverts for such apps; the estimate copes with missed reads.
         // Notifications: the Live Update is what reaches the locked cover screen.
