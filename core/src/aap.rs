@@ -43,7 +43,7 @@ pub fn parse(p: &[u8]) -> Option<Event> {
         0x04 => {
             let count = usize::from(p[6]);
             let primary_left = p[7..]
-                .chunks_exact(5)
+                .as_chunks::<5>().0.iter()
                 .take(count)
                 .map(|c| c[0])
                 .find(|k| *k == 0x02 || *k == 0x04)
@@ -108,7 +108,7 @@ pub fn parse_battery(p: &[u8]) -> Option<Battery> {
     }
     let count = usize::from(p[6]);
     let mut b = Battery::default();
-    for chunk in p[7..].chunks_exact(5).take(count) {
+    for chunk in p[7..].as_chunks::<5>().0.iter().take(count) {
         let part = Part { level: chunk[2].min(100), status: chunk[3].into() };
         let slot = match chunk[0] {
             0x02 => &mut b.right,

@@ -180,6 +180,10 @@ pub fn model_name(id: u16) -> Option<&'static str> {
 }
 
 impl Buds {
+    pub fn has_events(&self) -> bool {
+        !self.events.is_empty()
+    }
+
     pub fn take_events(&mut self) -> Vec<Ev> {
         std::mem::take(&mut self.events)
     }

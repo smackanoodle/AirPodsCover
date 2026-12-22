@@ -136,7 +136,13 @@ class CoverService : Service() {
             screenOn && popups -> scanner.start(lowPower = true)
             else -> scanner.stop()
         }
-        CoverWidget.updateAll(this)
+        // The widget's clock ticks by itself; everything else on it changes at most
+        // once a minute unless the state does.
+        val widgetKey = noteKey(snap) + "|" + snap.readingAtMs?.div(60_000) + "|" + System.currentTimeMillis() / 60_000
+        if (widgetKey != lastWidgetKey) {
+            lastWidgetKey = widgetKey
+            CoverWidget.updateAll(this)
+        }
         val key = noteKey(snap)
         if (key != lastNoteKey) {
             lastNoteKey = key
@@ -157,6 +163,7 @@ class CoverService : Service() {
     }
 
     private var lastNoteKey: String? = null
+    private var lastWidgetKey: String? = null
 
     /** What the notification shows; it's only re-posted when this changes. */
     private fun noteKey(snap: Snapshot) = listOf(

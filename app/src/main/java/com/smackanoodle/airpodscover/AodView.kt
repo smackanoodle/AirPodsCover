@@ -109,7 +109,7 @@ class AodView(
 
         // Clock and date
         clockPaint.textSize = u * 0.24f
-        canvas.drawText(DateFormat.getTimeFormat(context).format(cal.time).replace(Regex("\\s?[AaPp][Mm]$"), ""),
+        canvas.drawText(DateFormat.getTimeFormat(context).format(cal.time).replace(AM_PM, ""),
             cx, h * 0.22f, clockPaint)
         datePaint.textSize = u * 0.05f
         canvas.drawText(DateFormat.format("EEE, MMM d", cal).toString(), cx, h * 0.29f, datePaint)
@@ -221,5 +221,9 @@ class AodView(
     override fun onDetachedFromWindow() {
         removeCallbacks(hideControls)
         super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        val AM_PM = Regex("\\s?[AaPp][Mm]$")
     }
 }

@@ -1,8 +1,6 @@
 package com.smackanoodle.airpodscover
 
-import android.Manifest
 import android.app.Activity
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,9 +10,8 @@ import android.view.WindowManager
 
 class MainActivity : Activity() {
     private lateinit var view: AodView
-    private lateinit var scanner: PodScanner
     private lateinit var powerShare: PowerShareMonitor
-    private var askedPermissions = false
+    private val onChange: () -> Unit = { refresh() }
     private val ui = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -36,7 +33,7 @@ class MainActivity : Activity() {
         CoverService.start(this, always = true)
         view = AodView(this, ::adjust, ::toggle) { shown -> dim(!shown) }
         setContentView(view)
-        scanner = PodScanner(this) { ui.post { CoverService.instance?.suite?.changed(); refreshAll() } }
+        // The service scans and runs the core; this only redraws when it says so.
         powerShare = PowerShareMonitor(this) { ui.post(::refresh) }
     }
 
@@ -55,29 +52,15 @@ class MainActivity : Activity() {
         powerShare.start() // before the first draw, so the indicator is current
         ui.removeCallbacks(tick)
         tick.run()
-        when {
-            hasPermissions() -> scanner.start()
-            !askedPermissions -> {
-                askedPermissions = true // once per launch, so a denial doesn't loop
-                requestPermissions(PERMISSIONS, 1)
-            }
-        }
+        Changes.listen(onChange)
     }
 
     override fun onPause() {
         ui.removeCallbacks(tick)
-        scanner.stop()
+        Changes.unlisten(onChange)
         powerShare.stop()
         super.onPause()
     }
-
-    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
-        super.onRequestPermissionsResult(code, perms, results)
-        if (hasPermissions()) scanner.start()
-    }
-
-    private fun hasPermissions() =
-        PERMISSIONS.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
     /** AOD-level brightness while idle; normal brightness while the controls are up. */
     private fun dim(on: Boolean) {
@@ -120,13 +103,5 @@ class MainActivity : Activity() {
 
     companion object {
         const val EXTRA_AUTO = "auto"
-        // Scan only, with neverForLocation: no location permission. Android may filter
-        // some beacon-like adverts for such apps; the estimate copes with missed reads.
-        // Notifications: the Live Update is what reaches the locked cover screen.
-        private val PERMISSIONS = arrayOf(
-            Manifest.permission.BLUETOOTH_SCAN,
-            Manifest.permission.BLUETOOTH_CONNECT, // AAP: exact levels while the lid is open
-            Manifest.permission.POST_NOTIFICATIONS,
-        )
     }
 }

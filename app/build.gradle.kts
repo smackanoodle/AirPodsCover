@@ -12,7 +12,7 @@ android {
 
     defaultConfig {
         applicationId = "com.smackanoodle.airpodscover"
-        minSdk = 31
+        minSdk = 34
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
@@ -48,7 +48,7 @@ kotlin {
 val cargoBuild by tasks.registering(Exec::class) {
     workingDir = rootProject.file("core")
     commandLine(
-        "cargo", "ndk", "-t", "arm64-v8a", "--platform", "31",
+        "cargo", "ndk", "-t", "arm64-v8a", "--platform", "34",
         "-o", project.file("src/main/jniLibs").absolutePath,
         "build", "--release",
     )

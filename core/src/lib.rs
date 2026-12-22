@@ -88,7 +88,41 @@ impl Core {
         self.was_open = open;
     }
 
+    /// What the UI can see: the charge snapshot (reading time to the minute), the buds,
+    /// pending events and the animation's goal. Adverts arrive several times a second
+    /// and mostly repeat themselves; comparing this keeps them from waking the UI and
+    /// rewriting state.json each time.
+    fn signature(&self, now_ms: i64) -> String {
+        let mut snap = serde_json::to_value(self.tracker.snapshot(now_ms)).unwrap_or_default();
+        if let Some(o) = snap.as_object_mut() {
+            // Times to the minute, the level to the shown whole percent; the rest of
+            // the estimate's churn (re-anchoring every advert) isn't visible.
+            for k in ["reading_at_ms", "full_at_ms"] {
+                if let Some(ms) = o.get(k).and_then(serde_json::Value::as_i64) {
+                    o.insert(k.into(), (ms / 60_000).into());
+                }
+            }
+            if let Some(p) = o.get("case_pct").and_then(serde_json::Value::as_f64) {
+                o.insert("case_pct".into(), (p.round() as i64).into());
+            }
+            o.remove("remaining_s");
+            o.remove("estimated");
+        }
+        let anim = self.anim.as_ref().map(|p| (p.goal().to_owned(), p.busy()));
+        serde_json::to_string(&(snap, self.buds.view(), self.buds.has_events(), anim)).unwrap_or_default()
+    }
+
+    /// Run `f`, then say whether anything visible changed.
+    fn changed_by(&mut self, now_ms: i64, f: impl FnOnce(&mut Self) -> bool) -> bool {
+        let before = self.signature(now_ms);
+        f(self) && self.signature(now_ms) != before
+    }
+
     pub fn on_advert(&mut self, data: &[u8], addr: &str, rssi: i32, now_ms: i64) -> bool {
+        self.changed_by(now_ms, |c| c.on_advert_inner(data, addr, rssi, now_ms))
+    }
+
+    fn on_advert_inner(&mut self, data: &[u8], addr: &str, rssi: i32, now_ms: i64) -> bool {
         match advert::decode(data) {
             Some(advert::Message::Status(st)) => {
                 let mine = self.buds.config.device_mac.is_empty()
@@ -109,6 +143,10 @@ impl Core {
     }
 
     pub fn on_aap(&mut self, packet: &[u8], now_ms: i64) -> bool {
+        self.changed_by(now_ms, |c| c.on_aap_inner(packet, now_ms))
+    }
+
+    fn on_aap_inner(&mut self, packet: &[u8], now_ms: i64) -> bool {
         let Some(e) = aap::parse(packet) else { return false };
         if let aap::Event::Battery { battery, .. } = &e {
             self.tracker.on_aap(*battery, now_ms);
@@ -381,6 +419,21 @@ mod tests {
         assert_eq!(c.anim.as_ref().unwrap().pose(), Some("in"));
         c.on_link(false, now);
         assert_eq!(c.anim.as_ref().unwrap().goal(), "closed");
+    }
+
+    #[test]
+    fn repeated_adverts_are_not_changes() {
+        let mut c = Core::default();
+        // Rep case: L30 R60 C30, case charging, both in the case.
+        let adv = [0x07, 0x19, 0x01, 0x02, 0x20, 0x75, 0x63, 0x63, 0x01, 0x00, 0x00, 0x5e];
+        let first = c.on_advert(&adv, "00:11:22:33:44:55", -50, 1_000);
+        assert!(first, "a new case is a change");
+        c.buds.take_events();
+        assert!(!c.on_advert(&adv, "00:11:22:33:44:55", -50, 2_000), "same advert again is not");
+        // A different level is.
+        let mut more = adv;
+        more[6] = 0x64; // case nibble 3 -> 4 (40 %)
+        assert!(c.on_advert(&more, "00:11:22:33:44:55", -50, 3_000));
     }
 
     #[test]
