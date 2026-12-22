@@ -144,14 +144,17 @@ adb install app/build/outputs/apk/release/app-release.apk
 
 ## Set up
 
+Needs Android 14 or later; exact levels over AAP need Android 16 QPR3 / 17.
+
 1. Open the app once on the main screen and allow **Nearby devices** and
    **Notifications**. This also starts the service; Android only allows that while
-   the app is in the foreground.
-2. If the Live Update doesn't appear: Settings → Notifications → Advanced settings →
+   the app is in the foreground. Open it again after updating the app.
+2. For the case popup, tap **Allow popups** in the app (Display over other apps).
+3. If the Live Update doesn't appear: Settings → Notifications → Advanced settings →
    **Live notifications** → allow AirPods Cover.
-3. To see it on the closed phone: turn the AOD on with **Show always** (or use a
+4. To see it on the closed phone: turn the AOD on with **Show always** (or use a
    routine), and turn power saving off; it hides the AOD.
-4. Optional: add the cover widget (see above).
+5. Optional: add the cover widget (see above).
 
 ## License
 
