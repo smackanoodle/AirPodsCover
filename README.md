@@ -98,6 +98,14 @@ Off-brand cases may hold more or less than 1.52 Wh.
 
 ## Known problems
 
+- **On the AOD the Live Update says "Gemini Intelligence" with Gemini's logo**, unless
+  you turn on a Samsung test switch. One UI 9 only puts a third-party Live Update on the
+  AOD and in the Now Bar if the app is on Samsung's allowlist or the notification is
+  marked as an "automation", which One UI always credits to Gemini. With
+  `adb shell settings put secure enable_notification_nowbar_test 1`, standard Live
+  Updates are promoted too, and AirPods Cover then shows under its own name and icon.
+  The switch affects every app that posts Live Updates; undo it with
+  `adb shell settings delete secure enable_notification_nowbar_test`.
 - **The level is an estimate while the lid is shut.** The case says nothing when it's
   closed; that's true of real AirPods too.
 - **The buds accept one AAP connection at a time.** Another AirPods battery app on the
