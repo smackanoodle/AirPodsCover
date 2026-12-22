@@ -62,7 +62,7 @@ class CoverService : Service() {
             NotificationChannel(CHANNEL_LIVE, "Charging (Live Update)", NotificationManager.IMPORTANCE_DEFAULT)
                 .apply { setSound(null, null); enableVibration(false); setShowBadge(false) }
         )
-        startForeground(NOTE_ID, notification(Core.snapshot()), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        startForeground(NOTE_ID, idle(Core.snapshot()), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
 
         instance = this
         screenOn = getSystemService(android.os.PowerManager::class.java).isInteractive
@@ -92,7 +92,7 @@ class CoverService : Service() {
      * this from the background only with "Display over other apps" (the popup's permission).
      */
     private fun openChargingScreen() {
-        if (!Core.buds().config.optBoolean("open_on_share", true)) return
+        if (!Core.buds().config.optBoolean("open_charging_screen", false)) return
         if (!android.provider.Settings.canDrawOverlays(this)) return
         val dm = getSystemService(android.hardware.display.DisplayManager::class.java)
         val on = dm.displays.firstOrNull { it.state == android.view.Display.STATE_ON }
@@ -137,11 +137,15 @@ class CoverService : Service() {
             else -> scanner.stop()
         }
         CoverWidget.updateAll(this)
-        val note = notification(snap)
         val key = noteKey(snap)
         if (key != lastNoteKey) {
             lastNoteKey = key
-            getSystemService(NotificationManager::class.java).notify(NOTE_ID, note)
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.notify(NOTE_ID, idle(snap))
+            // The Live Update is its own notification, so it can be cancelled outright
+            // when charging ends (the service's own one can't be): One UI then clears it
+            // from the Now Bar, the AOD and the cover screen.
+            if (charging(snap)) nm.notify(LIVE_ID, live(snap)) else nm.cancel(LIVE_ID)
         }
     }
 
@@ -152,22 +156,29 @@ class CoverService : Service() {
         snap.powerShare, snap.phase, snap.casePct?.toInt(), snap.fullAtMs?.div(60_000),
     ).joinToString()
 
-    private fun notification(snap: Snapshot): Notification {
+    private fun charging(snap: Snapshot) = snap.powerShare == PowerShare.SHARING || snap.phase == Phase.CHARGING
+
+    private fun openIntent() = PendingIntent.getActivity(
+        this, 0, Intent(this, MainActivity::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    /** The service's own, always-present, minimal notification. */
+    private fun idle(snap: Snapshot): Notification {
         val words = CoverText(this)
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val charging = snap.powerShare == PowerShare.SHARING || snap.phase == Phase.CHARGING
-        if (!charging) {
-            return Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.bolt)
-                .setContentTitle(words.powerShare(snap)?.first ?: "AirPods Cover")
-                .setContentText(words.lines(snap).first)
-                .setContentIntent(open)
-                .setOngoing(true)
-                .build()
-        }
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.bolt)
+            .setContentTitle(words.powerShare(snap)?.first ?: "AirPods Cover")
+            .setContentText(words.lines(snap).first)
+            .setContentIntent(openIntent())
+            .setOngoing(true)
+            .build()
+    }
+
+    /** The Live Update, only while the case is charging. */
+    private fun live(snap: Snapshot): Notification {
+        val words = CoverText(this)
+        val open = openIntent()
         val pct = snap.casePct?.toInt()
         val title = "Case " + (pct?.let { words.pct(snap) } ?: "charging") +
             (if (snap.powerShare == PowerShare.SHARING) " · sharing power" else "")
@@ -213,6 +224,7 @@ class CoverService : Service() {
         private const val CHANNEL = "cover"
         private const val CHANNEL_LIVE = "live"
         private const val NOTE_ID = 1
+        private const val LIVE_ID = 3
 
         /** The running service (same process), for the UI to reach the AAP session. */
         @Volatile var instance: CoverService? = null

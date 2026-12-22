@@ -78,7 +78,7 @@ class HomeActivity : Activity() {
         shareText = text("", 14f, SUBTLE)
         share.addView(shareText, lp().margins(t = dp(4)))
         share.addView(toggle("Open it when PowerShare starts", "When the case starts charging on the phone. Needs \"Display over other apps\".",
-            Core.buds().config.optBoolean("open_on_share", true)) { Core.config("open_on_share" to it) })
+            Core.buds().config.optBoolean("open_charging_screen", false)) { Core.config("open_charging_screen" to it) })
         share.addView(pillButton("Open the charging screen") {
             startActivity(Intent(this, MainActivity::class.java))
         }, lp().margins(t = dp(10)))

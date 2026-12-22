@@ -38,7 +38,7 @@ pub struct Config {
     /// The buds' classic address; picked automatically when empty.
     pub device_mac: String,
     /// Open the full-screen charging view when the case starts drawing power.
-    pub open_on_share: bool,
+    pub open_charging_screen: bool,
 }
 
 impl Default for Config {
@@ -53,7 +53,7 @@ impl Default for Config {
             ca_level: 30,
             rssi_threshold: -70,
             device_mac: String::new(),
-            open_on_share: true,
+            open_charging_screen: false,
         }
     }
 }
