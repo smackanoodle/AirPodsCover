@@ -35,7 +35,7 @@ class MainActivity : Activity() {
         CoverService.start(this, always = true)
         view = AodView(this, ::adjust, ::toggle) { shown -> dim(!shown) }
         setContentView(view)
-        scanner = PodScanner(this) { ui.post(::refreshAll) }
+        scanner = PodScanner(this) { ui.post { CoverService.instance?.suite?.changed(); refreshAll() } }
         powerShare = PowerShareMonitor(this) { ui.post(::refresh) }
     }
 

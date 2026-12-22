@@ -33,11 +33,56 @@ class AapClient(private val context: Context, private val onChange: () -> Unit) 
     private val links = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
             val device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
+            val now = System.currentTimeMillis()
             when (intent.action) {
-                BluetoothDevice.ACTION_ACL_CONNECTED -> if (speaksAap(device)) connect(device)
-                BluetoothDevice.ACTION_ACL_DISCONNECTED -> if (socket?.remoteDevice == device) close()
+                BluetoothDevice.ACTION_ACL_CONNECTED -> if (speaksAap(device)) {
+                    pickDevice(device) // the AirPods you just used are the ones to follow
+                    if (device.address == mine) {
+                        // The buds connect as the lid opens: that's the "case opened" signal.
+                        Core.nativeLink(true, now)
+                        onChange()
+                    }
+                    connect(device)
+                }
+                BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                    if (device.address == mine) {
+                        Core.nativeLink(false, now)
+                        onChange()
+                    }
+                    if (socket?.remoteDevice == device) close()
+                }
+                BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
+                    pickDevice()
+                    onChange()
+                }
             }
         }
+    }
+
+    /** Our buds' classic address: the bonded AAP device (the remembered one if several). */
+    @Volatile var mine: String? = null
+        private set
+
+    private fun pickDevice(connected: BluetoothDevice? = null) {
+        val bonded = adapter?.bondedDevices?.filter(::speaksAap).orEmpty()
+        val remembered = runCatching { Core.buds().config.optString("device_mac") }.getOrNull().orEmpty()
+        val pick = connected?.takeIf { d -> bonded.any { it.address == d.address } }
+            ?: bonded.firstOrNull(::isConnected)
+            ?: bonded.firstOrNull { it.address.equals(remembered, true) }
+            ?: bonded.firstOrNull()
+        mine = pick?.address
+        Core.nativeSetPaired(pick?.address ?: "")
+    }
+
+    /** Our buds, if bonded. */
+    fun device(): BluetoothDevice? = mine?.let { adapter?.getRemoteDevice(it) }
+
+    fun connected(): Boolean = device()?.let(::isConnected) == true
+
+    /** Write to the open AAP session (off the main thread; ignored when there is none). */
+    fun send(packet: ByteArray) {
+        val s = socket ?: return
+        Thread { runCatching { synchronized(this) { s.outputStream.write(packet) } } }.start()
     }
 
     fun start() {
@@ -46,12 +91,17 @@ class AapClient(private val context: Context, private val onChange: () -> Unit) 
         context.registerReceiver(links, IntentFilter().apply {
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
             addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
-        }, Context.RECEIVER_NOT_EXPORTED)
+            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+        }, Context.RECEIVER_NOT_EXPORTED) // protected system broadcasts still arrive
         registered = true
         // Already connected (lid open right now)?
         val candidates = adapter?.bondedDevices?.filter(::speaksAap).orEmpty()
         Log.i(TAG, "exempt=$exempted, AAP devices: " + candidates.joinToString { "${it.name} connected=${isConnected(it)}" })
-        candidates.firstOrNull(::isConnected)?.let(::connect)
+        pickDevice()
+        val connectedNow = candidates.firstOrNull(::isConnected)
+        if (connectedNow != null && connectedNow.address == mine) Core.nativeLink(true, System.currentTimeMillis())
+        connectedNow?.let(::connect)
+        onChange()
     }
 
     fun stop() {
@@ -81,6 +131,8 @@ class AapClient(private val context: Context, private val onChange: () -> Unit) 
         repeat(4) { attempt ->
             val s = runCatching { newSocket(device) }.getOrElse {
                 Log.w(TAG, "Can't build an L2CAP socket on this Android", it)
+                Core.nativeAapState(-1, System.currentTimeMillis())
+                onChange()
                 return
             }
             try {
@@ -88,6 +140,8 @@ class AapClient(private val context: Context, private val onChange: () -> Unit) 
                 s.connect()
                 Core.nativeAapHello(0)?.let { s.outputStream.write(it) }
                 Core.nativeAapHello(1)?.let { s.outputStream.write(it) }
+                Core.nativeAapState(1, System.currentTimeMillis())
+                onChange()
                 val buf = ByteArray(1024)
                 while (true) {
                     val n = s.inputStream.read(buf)
@@ -102,6 +156,8 @@ class AapClient(private val context: Context, private val onChange: () -> Unit) 
                 Thread.sleep(3000)
             } finally {
                 if (socket === s) socket = null
+                Core.nativeAapState(0, System.currentTimeMillis())
+                onChange()
             }
         }
     }

@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- The popup when the case opens (the user grants it in settings). -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 
     <application
@@ -18,9 +20,9 @@
         android:theme="@style/Aod"
         android:allowBackup="false">
         <activity
-            android:name=".MainActivity"
+            android:name=".HomeActivity"
             android:exported="true"
-            android:showWhenLocked="true"
+            android:theme="@style/Home"
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden|uiMode">
             <intent-filter>
@@ -28,6 +30,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The full-screen charging display, made for the cover screen. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden|uiMode" />
 
         <receiver android:name=".CoverWidget" android:exported="false">
             <intent-filter>
@@ -54,7 +64,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps a cover-screen widget in step with Samsung Wireless PowerShare state" />
+                android:value="Follows Samsung Wireless PowerShare state and the user's AirPods (case popup, battery, ear detection) for the cover-screen display" />
         </service>
     </application>
 </manifest>

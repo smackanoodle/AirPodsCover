@@ -7,13 +7,46 @@
 > other phones, other One UI versions and other buds. Read
 > [Known problems](#known-problems) before relying on it.
 
-An Android app that shows **Samsung Wireless PowerShare** status and the charge of an
-AirPods (2nd gen) case on the back of the phone, with an estimate of when the case will
-be full. It's meant to be seen on the **always-on display** of the closed phone.
+An Android AirPods companion, an Android port of
+[AirPodsDecky](https://github.com/smackanoodle/AirPodsDecky). It shows a popup when the
+case opens, with an animated case and quick pair, plus batteries, ear detection and the
+buds' settings. It also shows **Samsung Wireless PowerShare** status and the charge of
+a case sitting on the back of the phone, with an estimate of when the case will be
+full, made to be seen on the **always-on display** of the closed phone.
 
 All the logic is in Rust (`core/`, the `podcore` crate): Bluetooth broadcast and AAP
-decoding, the charging session and the charge model. The Kotlin layer (`app/`) only
-receives broadcasts, holds the sockets, and draws.
+decoding, the buds' state, the case animation's pose graph, the charging session and
+the charge model. The Kotlin layer (`app/`) only receives broadcasts, holds the
+sockets, draws, and does what the core's events ask.
+
+## AirPods features
+
+- **Popup when the case opens.** A card slides up from the bottom of whichever screen is
+  on (cover or main). The case animates open and follows each bud as you take it out
+  or put it back; the three batteries show charging and in-ear state. It goes away by
+  itself a few seconds after things settle, when the lid shuts, or when you swipe it
+  down. It needs **Display over other apps**; without that, a notification is shown
+  instead. Overlays never show over the lock screen.
+- **Quick pair.** If a case opens near the phone and isn't paired, the popup (and the
+  app) shows **Pair**. Pairing forces the classic transport, because an address seen
+  only over BLE would otherwise bond over LE and get no audio. If it fails, hold the
+  case button until the light flashes white and try again.
+- **Exact batteries, ear detection, in-case per bud** over AAP while the buds are
+  connected. Last real levels are remembered for when they aren't.
+- **Low-battery notification** (threshold 5–50%).
+- **Pause media when a bud leaves your ear** (off by default). It waits (0.1–10 s,
+  default 2.5 s), then checks again, and putting the bud back in the case cancels it.
+- **Noise control and the AirPods' own settings** (conversation awareness, with optional
+  volume ducking, adaptive level, press-and-hold, the noise-control cycle, press speed,
+  and so on), shown **only for what the buds report**. Off-brand buds usually report
+  none of these; real AirPods should, but that is untested.
+- **Connect / Disconnect.** Android only lets privileged apps do this. The app tries,
+  and if Android refuses it opens Bluetooth settings. The buds reconnect by themselves
+  when the lid opens anyway.
+
+AAP allows **one app at a time**. Close or uninstall other AirPods battery or popup apps,
+or AirPods Cover gets no exact levels, ear detection or settings (the home screen says
+"no AAP" when that happens).
 
 ## What it shows, and where
 
@@ -25,7 +58,7 @@ receives broadcasts, holds the sockets, and draws.
   **AirPods Cover**. It shows a clock, the PowerShare state, the case ring and
   **−5 / Start·Stop / +5** buttons. On One UI 9 the cover only shows widgets while the
   phone is unlocked.
-- **Full-screen view**, if you open the app.
+- **Full-screen charging view**: **Open the charging screen** in the app.
 
 ## Where the numbers come from
 
@@ -115,3 +148,11 @@ adb install app/build/outputs/apk/release/app-release.apk
 ## License
 
 BSD-3-Clause.
+
+Case opening animation made by smackanoodle (shared with AirPodsDecky), using
+["Airpods II gen."](https://sketchfab.com/3d-models/airpods-ii-gen-b50a4b00ce514ba9a18b943683a34a93)
+by Satanmanjoke, licensed under
+[Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). The
+model was animated and rendered in Blender. The frames in `app/src/main/assets/frames/`
+are those renders, cropped and converted to WebP. The 3D model itself is not included.
+Setting identifiers follow LibrePods' public protocol notes; no LibrePods code is used.

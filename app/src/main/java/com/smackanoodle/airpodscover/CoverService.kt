@@ -34,12 +34,19 @@ import android.os.IBinder
 class CoverService : Service() {
     private lateinit var powerShare: PowerShareMonitor
     private lateinit var scanner: PodScanner
-    private lateinit var aap: AapClient
+    lateinit var aap: AapClient
+        private set
+    lateinit var suite: Suite
+        private set
+    private var screenOn = true
 
     private val ticks = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
-            val phase = Core.snapshot().phase
-            if (intent.action == Intent.ACTION_SCREEN_ON || phase == Phase.CHARGING) refresh()
+            when (intent.action) {
+                Intent.ACTION_SCREEN_ON -> { screenOn = true; refresh() }
+                Intent.ACTION_SCREEN_OFF -> { screenOn = false; refresh() }
+                else -> if (Core.snapshot().phase == Phase.CHARGING) refresh()
+            }
         }
     }
 
@@ -57,27 +64,53 @@ class CoverService : Service() {
         )
         startForeground(NOTE_ID, notification(Core.snapshot()), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
 
-        scanner = PodScanner(this) { refresh() }
+        instance = this
+        screenOn = getSystemService(android.os.PowerManager::class.java).isInteractive
+        aap = AapClient(this) { budsChanged() }
+        suite = Suite(this) { aap }
+        scanner = PodScanner(this) { budsChanged() }
         powerShare = PowerShareMonitor(this) { refresh() }
         powerShare.start()
-        aap = AapClient(this) { refresh() }
-        if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) aap.start()
+        startAap()
         registerReceiver(ticks, IntentFilter().apply {
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
         }, RECEIVER_NOT_EXPORTED)
         refresh()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startAap() // permissions may have been granted since
         refresh()
         return START_STICKY
     }
 
-    private fun refresh() {
+    private fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    private fun startAap() {
+        if (granted(Manifest.permission.BLUETOOTH_CONNECT)) aap.start()
+    }
+
+    /** The buds changed (advert, AAP, link): run the suite, then the charge display. */
+    private fun budsChanged() {
+        suite.changed()
+        refresh()
+    }
+
+    fun refresh() {
         val snap = Core.snapshot()
-        val canScan = checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
-        if (snap.powerShare == PowerShare.SHARING && canScan) scanner.start() else scanner.stop()
+        val canScan = granted(Manifest.permission.BLUETOOTH_SCAN)
+        val sharing = snap.powerShare == PowerShare.SHARING
+        // While sharing: balanced scans for the case's level. While the screen is on:
+        // hardware-filtered low-power scans, just to notice a case opening for the popup.
+        val popups = Core.buds().config.optBoolean("popup", true)
+        when {
+            !canScan -> scanner.stop()
+            sharing -> scanner.start(lowPower = false)
+            screenOn && popups -> scanner.start(lowPower = true)
+            else -> scanner.stop()
+        }
         CoverWidget.updateAll(this)
         val note = notification(snap)
         val key = noteKey(snap)
@@ -141,6 +174,7 @@ class CoverService : Service() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         runCatching { unregisterReceiver(ticks) }
         powerShare.stop()
         scanner.stop()
@@ -154,6 +188,10 @@ class CoverService : Service() {
         private const val CHANNEL = "cover"
         private const val CHANNEL_LIVE = "live"
         private const val NOTE_ID = 1
+
+        /** The running service (same process), for the UI to reach the AAP session. */
+        @Volatile var instance: CoverService? = null
+            private set
 
         /**
          * Start the service. Android only lets it start from the foreground (the app
