@@ -286,6 +286,9 @@ impl Player {
                 }
             }
         }
+        if self.dir == 0 {
+            self.dir = 1; // never sit still while "running"
+        }
         let last = self.clips[ci].len - 1;
         let before = self.idx;
         self.idx = (self.idx as i64 + i64::from(self.dir)).clamp(0, last as i64) as usize;

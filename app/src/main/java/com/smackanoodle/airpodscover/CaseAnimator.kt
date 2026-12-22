@@ -24,7 +24,7 @@ object CaseAnimator {
     private var loaded = false
     private var running = false
     private var frameMs = 33L
-    private val cache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
+    private val cache = object : LruCache<String, Bitmap>(6 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
 
@@ -56,7 +56,11 @@ object CaseAnimator {
     private fun fire() = listeners.toList().forEach { it() }
 
     fun listen(l: () -> Unit) { listeners += l }
-    fun unlisten(l: () -> Unit) { listeners -= l }
+    fun unlisten(l: () -> Unit) {
+        listeners -= l
+        // Nothing shows the case any more (popup gone, app closed): drop decoded frames.
+        if (listeners.isEmpty()) cache.evictAll()
+    }
 
     fun frame(): Bitmap? {
         val path = Core.nativeAnimFrame() ?: return null
@@ -77,10 +81,16 @@ class CaseView(context: Context) : View(context) {
 
     init { CaseAnimator.init(context) }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        CaseAnimator.listen(onFrame)
-        CaseAnimator.kick()
+    // Follow the animation only while actually on screen (an app in the background keeps
+    // its views attached), so the frame cache can be dropped when nothing shows it.
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) {
+            CaseAnimator.listen(onFrame)
+            CaseAnimator.kick()
+        } else {
+            CaseAnimator.unlisten(onFrame)
+        }
     }
 
     override fun onDetachedFromWindow() {

@@ -56,6 +56,7 @@ class Popup(private val context: Context, private val aap: () -> AapClient?) {
     fun lidClosed() {
         if (root == null) return
         ui.removeCallbacks(autoHide)
+        hideWaits = 0
         ui.postDelayed(autoHide, 1400)
     }
 
@@ -117,6 +118,7 @@ class Popup(private val context: Context, private val aap: () -> AapClient?) {
     /** Leave a few seconds after the animation settles; stay while pairing is needed. */
     private fun scheduleHide(buds: Buds) {
         ui.removeCallbacks(autoHide)
+        hideWaits = 0
         if (buds.needsPairing || BudControl.pairing != null) {
             ui.postDelayed(autoHide, 60_000)
         } else {
@@ -124,9 +126,11 @@ class Popup(private val context: Context, private val aap: () -> AapClient?) {
         }
     }
 
+    // Waits for the case animation to settle, but never longer than a few seconds.
+    private var hideWaits = 0
     private val autoHide = object : Runnable {
         override fun run() {
-            if (Core.nativeAnimBusy()) ui.postDelayed(this, 500) else hide()
+            if (Core.nativeAnimBusy() && hideWaits++ < 8) ui.postDelayed(this, 500) else hide()
         }
     }
 
@@ -218,18 +222,28 @@ class Popup(private val context: Context, private val aap: () -> AapClient?) {
         }
     }
 
-    fun hide() {
+    /** Slide out, then remove. [now] removes at once (screen off: nothing would animate). */
+    fun hide(now: Boolean = false) {
         ui.removeCallbacks(autoHide)
         val r = root ?: return
         val c = card ?: return
+        pairStatus = null
+        if (now || !r.isShown) {
+            c.animate().cancel()
+            remove(r)
+            return
+        }
         if (leaving) return
         leaving = true
-        pairStatus = null
         c.animate().translationY(c.height.toFloat() + context.dp(24)).alpha(0f).setDuration(260)
             .withEndAction { remove(r) }.start()
+        // If the animation never finishes (the display went off mid-way), the end action
+        // never runs and the window would linger, holding a surface: remove it anyway.
+        ui.postDelayed({ remove(r) }, 600)
     }
 
     private fun remove(r: View) {
+        if (root !== r) return
         runCatching { wm?.removeView(r) }
         if (root === r) {
             root = null; card = null; title = null; batteries = null; status = null; action = null; wm = null
