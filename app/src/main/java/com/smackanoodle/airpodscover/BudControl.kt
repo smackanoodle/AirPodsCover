@@ -69,7 +69,8 @@ object BudControl {
                 }
             }
         }
-        app.registerReceiver(receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED), Context.RECEIVER_NOT_EXPORTED)
+        // From the Bluetooth app's uid, so it must be EXPORTED to arrive (it's protected).
+        app.registerReceiver(receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED), Context.RECEIVER_EXPORTED)
         pairing = device.address
         status("Pairing…")
         exempt()

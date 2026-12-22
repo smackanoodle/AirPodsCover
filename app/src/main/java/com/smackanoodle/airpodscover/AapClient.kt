@@ -74,6 +74,22 @@ class AapClient(private val context: Context, private val onChange: () -> Unit) 
         Core.nativeSetPaired(pick?.address ?: "")
     }
 
+    /**
+     * Catch up on a missed link change (screen on, app opened): if our buds are
+     * connected but the core doesn't know, tell it and open the AAP session.
+     */
+    fun recheck() {
+        if (!registered) return
+        pickDevice()
+        val d = device() ?: return
+        val up = isConnected(d)
+        if (up != Core.buds().linked) {
+            Core.nativeLink(up, System.currentTimeMillis())
+            onChange()
+        }
+        if (up && socket == null) connect(d)
+    }
+
     /** Our buds, if bonded. */
     fun device(): BluetoothDevice? = mine?.let { adapter?.getRemoteDevice(it) }
 
@@ -92,7 +108,9 @@ class AapClient(private val context: Context, private val onChange: () -> Unit) 
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
             addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
-        }, Context.RECEIVER_NOT_EXPORTED) // protected system broadcasts still arrive
+            // Sent by the Bluetooth app (its own uid), not the system: a NOT_EXPORTED
+            // receiver never gets them. They're protected broadcasts, so they can't be faked.
+        }, Context.RECEIVER_EXPORTED)
         registered = true
         // Already connected (lid open right now)?
         val candidates = adapter?.bondedDevices?.filter(::speaksAap).orEmpty()

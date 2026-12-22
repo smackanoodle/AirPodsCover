@@ -43,7 +43,7 @@ class CoverService : Service() {
     private val ticks = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_ON -> { screenOn = true; refresh() }
+                Intent.ACTION_SCREEN_ON -> { screenOn = true; aap.recheck(); refresh() }
                 Intent.ACTION_SCREEN_OFF -> { screenOn = false; refresh() }
                 else -> if (Core.snapshot().phase == Phase.CHARGING) refresh()
             }
@@ -82,6 +82,7 @@ class CoverService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startAap() // permissions may have been granted since
+        aap.recheck()
         refresh()
         return START_STICKY
     }
