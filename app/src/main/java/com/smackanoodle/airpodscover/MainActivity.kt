@@ -49,6 +49,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        CoverService.uiVisible = true
         powerShare.start() // before the first draw, so the indicator is current
         ui.removeCallbacks(tick)
         tick.run()
@@ -56,6 +57,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        CoverService.uiVisible = false
         ui.removeCallbacks(tick)
         Changes.unlisten(onChange)
         powerShare.stop()

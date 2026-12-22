@@ -249,6 +249,22 @@ class Popup(private val context: Context, private val aap: () -> AapClient?) {
             root = null; card = null; title = null; batteries = null; status = null; action = null; wm = null
         }
         leaving = false
+        ui.postDelayed(::releaseRenderer, 300)
+    }
+
+    /**
+     * The popup is the service process's only hardware-drawn window, and Android's
+     * renderer keeps its GPU context and caches (~100 MB) after the window is gone,
+     * until the system asks. Ask now, the way Android does when an app's UI hides.
+     */
+    private fun releaseRenderer() {
+        if (root != null || CoverService.uiVisible) return
+        runCatching {
+            val wmg = Class.forName("android.view.WindowManagerGlobal")
+            val global = org.lsposed.hiddenapibypass.HiddenApiBypass.invoke(wmg, null, "getInstance")
+            org.lsposed.hiddenapibypass.HiddenApiBypass.invoke(wmg, global, "trimMemory",
+                android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+        }.onFailure { android.util.Log.w("Popup", "couldn't release renderer memory", it) }
     }
 
     companion object {

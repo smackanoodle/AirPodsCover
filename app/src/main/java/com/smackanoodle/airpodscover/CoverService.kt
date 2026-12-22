@@ -255,6 +255,9 @@ class CoverService : Service() {
         private const val NOTE_ID = 1
         private const val LIVE_ID = 3
 
+        /** An activity of this app is on screen (then the popup mustn't trim the renderer). */
+        @Volatile var uiVisible = false
+
         /** The running service (same process), for the UI to reach the AAP session. */
         @Volatile var instance: CoverService? = null
             private set

@@ -94,6 +94,7 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        CoverService.uiVisible = true
         Changes.listen(onChange)
         CoverService.start(this, always = true)
         if (!asked && PERMISSIONS.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
@@ -105,6 +106,7 @@ class HomeActivity : Activity() {
     }
 
     override fun onPause() {
+        CoverService.uiVisible = false
         Changes.unlisten(onChange)
         super.onPause()
     }
