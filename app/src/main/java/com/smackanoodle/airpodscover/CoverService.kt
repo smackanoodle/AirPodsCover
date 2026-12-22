@@ -182,6 +182,23 @@ class CoverService : Service() {
             .build()
     }
 
+    /**
+     * One UI only lets a third-party Live Update reach the Now Bar and the AOD if the app
+     * is on Samsung's allowlist, if the notification is marked as an "automation" (then
+     * One UI credits it to Gemini, with Gemini's icon), or if the Secure setting
+     * `enable_notification_nowbar_test` is 1 (a Samsung test switch; with it on, standard
+     * Live Updates are promoted, with this app's own name and icon). Read from One UI 9's
+     * SystemUI (NotificationEntry.isPromotedState).
+     */
+    private fun nowBarTestOn() = runCatching {
+        android.provider.Settings.Secure.getInt(contentResolver, "enable_notification_nowbar_test", 0) == 1
+    }.getOrDefault(false)
+
+    private fun samsungLiveExtras() = Bundle().apply {
+        val k = "android.ongoingActivityNoti."
+        if (!nowBarTestOn()) putBoolean(k + "automation", true)
+    }
+
     /** The Live Update, only while the case is charging. */
     private fun live(snap: Snapshot): Notification {
         val words = CoverText(this)
@@ -198,6 +215,7 @@ class CoverService : Service() {
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .addExtras(samsungLiveExtras())
         // setRequestPromotedOngoing / setShortCriticalText arrived in Android 16 QPR2;
         // API 37 is the simplest safe check (the Flip 7 runs it).
         val promoted = Build.VERSION.SDK_INT >= 37
