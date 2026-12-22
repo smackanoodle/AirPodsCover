@@ -285,6 +285,15 @@ jni_fn!(Java_com_smackanoodle_airpodscover_Core_nativeSetPaired(env, mac: JStrin
     })
 });
 
+// Every bonded AAP device's address, comma-separated (to tell an unpaired case apart).
+jni_fn!(Java_com_smackanoodle_airpodscover_Core_nativeSetBonded(env, macs: JString<'l>) -> () {
+    let macs = jstring_arg(&mut env, &macs);
+    with_core(|c| {
+        c.buds.bonded = macs.split(',').filter(|m| !m.is_empty()).map(str::to_uppercase).collect();
+        ((), false)
+    })
+});
+
 // Returns true while the core wants to be ticked again (about once a second).
 jni_fn!(Java_com_smackanoodle_airpodscover_Core_nativeTick(env, now_ms: jlong) -> jboolean {
     jbool(with_core(|c| (c.tick(now_ms), false)))

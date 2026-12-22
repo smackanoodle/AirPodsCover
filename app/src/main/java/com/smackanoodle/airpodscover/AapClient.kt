@@ -71,6 +71,7 @@ class AapClient(private val context: Context, private val onChange: () -> Unit) 
             ?: bonded.firstOrNull { it.address.equals(remembered, true) }
             ?: bonded.firstOrNull()
         mine = pick?.address
+        Core.nativeSetBonded(adapter?.bondedDevices.orEmpty().joinToString(",") { it.address })
         Core.nativeSetPaired(pick?.address ?: "")
     }
 

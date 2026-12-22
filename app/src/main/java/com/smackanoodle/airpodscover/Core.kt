@@ -19,6 +19,7 @@ object Core {
     @JvmStatic external fun nativeAapState(state: Int, nowMs: Long)
     @JvmStatic external fun nativeLink(up: Boolean, nowMs: Long)
     @JvmStatic external fun nativeSetPaired(mac: String)
+    @JvmStatic external fun nativeSetBonded(macs: String)
     @JvmStatic external fun nativeTick(nowMs: Long): Boolean
     @JvmStatic external fun nativeEvents(): String?
     @JvmStatic external fun nativeBuds(): String?

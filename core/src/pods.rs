@@ -121,6 +121,9 @@ pub struct Buds {
     /// Bonded devices the Android side knows speak AAP (it fills this in).
     #[serde(skip)]
     pub paired: bool,
+    /// Classic addresses of every bonded AAP device (upper case).
+    #[serde(skip)]
+    pub bonded: Vec<String>,
     #[serde(skip)]
     live: Live,
     #[serde(skip)]
@@ -194,8 +197,17 @@ impl Buds {
     fn open(&mut self) {
         if !self.live.case_open {
             self.live.case_open = true;
-            let needs_pairing = !self.paired;
+            let needs_pairing = self.needs_pairing();
             self.events.push(Ev::CaseOpened { needs_pairing });
+        }
+    }
+
+    /// A case is advertising that isn't bonded here. Reps advertise with their classic
+    /// address, so it can be compared; our own connected buds never need pairing.
+    fn needs_pairing(&self) -> bool {
+        match &self.live.advert_addr {
+            Some(a) if !self.live.linked => !self.bonded.iter().any(|b| b.eq_ignore_ascii_case(a)),
+            _ => false,
         }
     }
 
@@ -442,7 +454,7 @@ impl Buds {
             linked: self.live.linked,
             aap: self.live.aap_live,
             paired: self.paired,
-            needs_pairing: self.live.case_open && !self.paired && self.live.advert_addr.is_some(),
+            needs_pairing: self.live.case_open && self.needs_pairing(),
             model: self.live.model.and_then(model_name),
             advert_addr: self.live.advert_addr.clone(),
             left: bud(self.live.left, 0),
@@ -479,7 +491,7 @@ mod tests {
     }
 
     fn buds() -> Buds {
-        let mut b = Buds { paired: true, ..Default::default() };
+        let mut b = Buds { paired: true, bonded: vec!["00:11:22:33:44:55".into()], ..Default::default() };
         b.config.device_mac = "00:11:22:33:44:55".into();
         b
     }
@@ -569,6 +581,8 @@ mod tests {
         };
         b.on_advert(&st, "11:22:33:44:55:66", -90, 0);
         assert!(!b.case_open());
+        b.bonded = vec!["AA:BB:CC:DD:EE:FF".into()]; // other AirPods are bonded, not this case
+        b.paired = true;
         b.on_advert(&st, "11:22:33:44:55:66", -50, 0);
         assert_eq!(b.take_events(), vec![Ev::CaseOpened { needs_pairing: true }]);
         assert!(b.view().needs_pairing);

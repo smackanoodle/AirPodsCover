@@ -49,6 +49,7 @@ class Suite(private val context: Context, private val aap: () -> AapClient?) {
     private fun handleEvents() {
         val buds = Core.buds()
         for (e in Core.events()) {
+            android.util.Log.d("Suite", "event $e")
             when (e.optString("t")) {
                 "case_opened" -> caseOpened(buds)
                 "case_closed" -> { ui.post { popup.lidClosed() }; nm.cancel(NOTE_CASE) }
@@ -66,6 +67,7 @@ class Suite(private val context: Context, private val aap: () -> AapClient?) {
     }
 
     private fun caseOpened(buds: Buds) {
+        android.util.Log.d("Suite", "case opened: popup=${buds.config.optBoolean("popup", true)} overlay=${popup.canShow()} pair=${buds.needsPairing}")
         if (!buds.config.optBoolean("popup", true)) return
         if (popup.canShow()) {
             ui.post { popup.open(buds) }

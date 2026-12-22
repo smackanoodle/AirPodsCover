@@ -197,7 +197,11 @@ class Popup(private val context: Context, private val aap: () -> AapClient?) {
             gravity = Gravity.BOTTOM
             title = "AirPods"
         }
-        runCatching { w.addView(r, params) }.onFailure { return }
+        runCatching { w.addView(r, params) }.onFailure {
+            android.util.Log.w("Popup", "can't show on display ${disp.displayId}", it)
+            return
+        }
+        android.util.Log.d("Popup", "shown on display ${disp.displayId}")
         wm = w
         root = r
         card = c

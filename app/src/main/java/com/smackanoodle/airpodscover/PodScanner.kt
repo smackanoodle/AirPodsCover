@@ -19,6 +19,7 @@ class PodScanner(context: Context, private val onChange: () -> Unit) {
     private val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
     private var running = false
     private var lowPower = false
+    private var lastLog = 0L
 
     private val callback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) = handle(result)
@@ -28,7 +29,13 @@ class PodScanner(context: Context, private val onChange: () -> Unit) {
     private fun handle(result: ScanResult) {
         val data = result.scanRecord?.getManufacturerSpecificData(APPLE_CID) ?: return
         val addr = result.device?.address ?: ""
-        if (Core.nativeAdvert(data, addr, result.rssi, System.currentTimeMillis())) onChange()
+        val now = System.currentTimeMillis()
+        if (now - lastLog > 2000) { // what the case is sending, at most every 2 s
+            lastLog = now
+            android.util.Log.d("PodScanner", "advert ${addr.takeLast(5)} rssi=${result.rssi} " +
+                data.joinToString("") { "%02x".format(it) })
+        }
+        if (Core.nativeAdvert(data, addr, result.rssi, now)) onChange()
     }
 
     @SuppressLint("MissingPermission") // checked by MainActivity before start()
@@ -45,7 +52,8 @@ class PodScanner(context: Context, private val onChange: () -> Unit) {
             .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
             .build()
         runCatching { scanner.startScan(listOf(filter), settings, callback) }
-            .onSuccess { running = true }
+            .onSuccess { running = true; android.util.Log.d("PodScanner", "scanning, lowPower=$lowPower") }
+            .onFailure { android.util.Log.w("PodScanner", "scan failed", it) }
     }
 
     @SuppressLint("MissingPermission")
