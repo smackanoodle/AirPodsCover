@@ -141,11 +141,18 @@ class CoverService : Service() {
         if (key != lastNoteKey) {
             lastNoteKey = key
             val nm = getSystemService(NotificationManager::class.java)
-            nm.notify(NOTE_ID, idle(snap))
-            // The Live Update is its own notification, so it can be cancelled outright
-            // when charging ends (the service's own one can't be): One UI then clears it
-            // from the Now Bar, the AOD and the cover screen.
-            if (charging(snap)) nm.notify(LIVE_ID, live(snap)) else nm.cancel(LIVE_ID)
+            // Exactly one notification at a time. While charging, the Live Update is the
+            // service's notification. When charging ends the service switches back to
+            // the quiet one, which frees the Live Update to be cancelled outright, so
+            // One UI clears it from the Now Bar, the AOD and the cover screen.
+            val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            if (charging(snap)) {
+                startForeground(LIVE_ID, live(snap), type)
+                nm.cancel(NOTE_ID)
+            } else {
+                startForeground(NOTE_ID, idle(snap), type)
+                nm.cancel(LIVE_ID)
+            }
         }
     }
 
@@ -191,9 +198,6 @@ class CoverService : Service() {
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            // One UI reads this and treats the notification as a standard Live Update
-            // instead of requiring Samsung's app allowlist. No ...ongoingActivityNoti.style.
-            .addExtras(Bundle().apply { putBoolean("android.ongoingActivityNoti.automation", true) })
         // setRequestPromotedOngoing / setShortCriticalText arrived in Android 16 QPR2;
         // API 37 is the simplest safe check (the Flip 7 runs it).
         val promoted = Build.VERSION.SDK_INT >= 37
